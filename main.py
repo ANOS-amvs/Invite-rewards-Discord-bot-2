@@ -71,15 +71,33 @@ def increment_user_invites(guild_id, user_id):
 async def assign_roles(member, invite_count):
     guild = member.guild
     
+    appropriate_role = None
     for threshold in sorted(ROLE_THRESHOLDS, key=lambda x: x["count"], reverse=True):
         if invite_count >= threshold["count"]:
-            role = discord.utils.get(guild.roles, name=threshold["role_name"])
-            
-            if role and role not in member.roles:
-                await member.add_roles(role)
-                print(f"Assigned role {threshold['role_name']} to {member.name}")
-            
+            appropriate_role = threshold
             break
+    
+    all_invite_roles = []
+    for threshold in ROLE_THRESHOLDS:
+        role = discord.utils.get(guild.roles, name=threshold["role_name"])
+        if role:
+            all_invite_roles.append(role)
+    
+    roles_to_remove = []
+    for role in all_invite_roles:
+        if role in member.roles:
+            if appropriate_role is None or role.name != appropriate_role["role_name"]:
+                roles_to_remove.append(role)
+    
+    if roles_to_remove:
+        await member.remove_roles(*roles_to_remove)
+        print(f"Removed roles {[r.name for r in roles_to_remove]} from {member.name}")
+    
+    if appropriate_role:
+        role = discord.utils.get(guild.roles, name=appropriate_role["role_name"])
+        if role and role not in member.roles:
+            await member.add_roles(role)
+            print(f"Assigned role {appropriate_role['role_name']} to {member.name}")
 
 @bot.event
 async def on_ready():
