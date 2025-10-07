@@ -15,9 +15,11 @@ bot = commands.Bot(command_prefix='!', intents=intents)
 invites = {}
 user_invites = {}
 role_rewards = {}
+channel_config = {}
 
 INVITE_DATA_FILE = 'invite_data.json'
 REWARDS_DATA_FILE = 'rewards_data.json'
+CHANNEL_CONFIG_FILE = 'channel_config.json'
 
 DEFAULT_ROLE_THRESHOLDS = [
     {"count": 1, "role_name": "Inviter"},
@@ -50,6 +52,18 @@ def load_rewards():
 def save_rewards():
     with open(REWARDS_DATA_FILE, 'w') as f:
         json.dump(role_rewards, f, indent=2)
+
+def load_channel_config():
+    global channel_config
+    if os.path.exists(CHANNEL_CONFIG_FILE):
+        with open(CHANNEL_CONFIG_FILE, 'r') as f:
+            channel_config = json.load(f)
+    else:
+        channel_config = {}
+
+def save_channel_config():
+    with open(CHANNEL_CONFIG_FILE, 'w') as f:
+        json.dump(channel_config, f, indent=2)
 
 def get_guild_rewards(guild_id):
     guild_id_str = str(guild_id)
@@ -150,6 +164,7 @@ async def on_ready():
     
     load_invite_data()
     load_rewards()
+    load_channel_config()
     
     for guild in bot.guilds:
         await update_invites(guild)
@@ -199,17 +214,51 @@ async def on_member_join(member):
                     if inviter_member:
                         await assign_roles(inviter_member, invite_count)
                     
-                    channel = discord.utils.get(guild.text_channels, name='general') or guild.system_channel
-                    if channel:
-                        embed = discord.Embed(
+                    guild_id_str = str(guild.id)
+                    
+                    invite_log_channel = None
+                    welcome_channel = None
+                    
+                    if guild_id_str in channel_config:
+                        if "invite_log_channel" in channel_config[guild_id_str]:
+                            invite_log_channel = bot.get_channel(int(channel_config[guild_id_str]["invite_log_channel"]))
+                        if "welcome_channel" in channel_config[guild_id_str]:
+                            welcome_channel = bot.get_channel(int(channel_config[guild_id_str]["welcome_channel"]))
+                    
+                    if invite_log_channel:
+                        log_embed = discord.Embed(
+                            title="📊 Invite Log",
+                            description=f"{inviter.mention} invited {member.mention}",
+                            color=discord.Color.blue(),
+                            timestamp=datetime.now()
+                        )
+                        log_embed.add_field(name="New Member", value=f"{member.mention} ({member.name})", inline=True)
+                        log_embed.add_field(name="Inviter", value=f"{inviter.mention} ({inviter.name})", inline=True)
+                        log_embed.add_field(name="Total Invites", value=str(invite_count), inline=True)
+                        log_embed.set_thumbnail(url=member.display_avatar.url)
+                        log_embed.set_footer(text=f"Member ID: {member.id}")
+                        try:
+                            await invite_log_channel.send(embed=log_embed)
+                        except discord.Forbidden:
+                            print(f"Warning: Missing permissions to send messages to invite log channel in {guild.name}")
+                        except Exception as e:
+                            print(f"Error sending invite log: {e}")
+                    
+                    if welcome_channel:
+                        welcome_embed = discord.Embed(
                             title="Welcome!",
                             description=f"{member.mention} just joined the server!",
                             color=discord.Color.green()
                         )
-                        embed.add_field(name="Invited by", value=inviter.mention, inline=True)
-                        embed.add_field(name="Total Invites", value=str(invite_count), inline=True)
-                        embed.set_thumbnail(url=member.display_avatar.url)
-                        await channel.send(embed=embed)
+                        welcome_embed.add_field(name="Invited by", value=inviter.mention, inline=True)
+                        welcome_embed.add_field(name="Total Invites", value=str(invite_count), inline=True)
+                        welcome_embed.set_thumbnail(url=member.display_avatar.url)
+                        try:
+                            await welcome_channel.send(embed=welcome_embed)
+                        except discord.Forbidden:
+                            print(f"Warning: Missing permissions to send messages to welcome channel in {guild.name}")
+                        except Exception as e:
+                            print(f"Error sending welcome message: {e}")
                     
                     break
     
@@ -222,28 +271,43 @@ async def on_member_remove(member):
     
     if guild_id_str in user_invites:
         for inviter_id, data in user_invites[guild_id_str].items():
+            user_to_remove = None
             for invited_user in data["invited_users"]:
                 if invited_user["user_id"] == str(member.id):
-                    data["count"] -= 1
-                    data["invited_users"].remove(invited_user)
-                    save_invite_data()
-                    
-                    inviter_member = guild.get_member(int(inviter_id))
-                    if inviter_member:
-                        await assign_roles(inviter_member, data["count"])
-                    
-                    channel = discord.utils.get(guild.text_channels, name='general') or guild.system_channel
-                    if channel:
-                        embed = discord.Embed(
-                            title="Member Left",
-                            description=f"{member} left the server",
-                            color=discord.Color.red()
-                        )
-                        embed.add_field(name="Inviter", value=f"<@{inviter_id}>", inline=True)
-                        embed.add_field(name="Updated Invites", value=str(data["count"]), inline=True)
-                        await channel.send(embed=embed)
-                    
+                    user_to_remove = invited_user
                     break
+            
+            if user_to_remove:
+                data["count"] -= 1
+                data["invited_users"].remove(user_to_remove)
+                save_invite_data()
+                
+                inviter_member = guild.get_member(int(inviter_id))
+                if inviter_member:
+                    await assign_roles(inviter_member, data["count"])
+                
+                invite_log_channel = None
+                if guild_id_str in channel_config and "invite_log_channel" in channel_config[guild_id_str]:
+                    invite_log_channel = bot.get_channel(int(channel_config[guild_id_str]["invite_log_channel"]))
+                
+                if invite_log_channel:
+                    embed = discord.Embed(
+                        title="📉 Member Left",
+                        description=f"{member} left the server",
+                        color=discord.Color.red(),
+                        timestamp=datetime.now()
+                    )
+                    embed.add_field(name="Inviter", value=f"<@{inviter_id}>", inline=True)
+                    embed.add_field(name="Updated Invites", value=str(data["count"]), inline=True)
+                    embed.set_footer(text=f"Member ID: {member.id}")
+                    try:
+                        await invite_log_channel.send(embed=embed)
+                    except discord.Forbidden:
+                        print(f"Warning: Missing permissions to send messages to invite log channel in {guild.name}")
+                    except Exception as e:
+                        print(f"Error sending member left log: {e}")
+                
+                break
 
 @bot.command(name='invites')
 async def check_invites(ctx, member: discord.Member | None = None):
@@ -452,6 +516,74 @@ async def clear_rewards(ctx):
             color=discord.Color.blue()
         )
         await ctx.send(embed=embed)
+
+@bot.command(name='setinvitelog')
+@commands.has_permissions(administrator=True)
+async def set_invite_log(ctx, channel: discord.TextChannel):
+    guild_id_str = str(ctx.guild.id)
+    
+    if guild_id_str not in channel_config:
+        channel_config[guild_id_str] = {}
+    
+    channel_config[guild_id_str]["invite_log_channel"] = str(channel.id)
+    save_channel_config()
+    
+    embed = discord.Embed(
+        title="✅ Invite Log Channel Set",
+        description=f"Invite logs will now be sent to {channel.mention}",
+        color=discord.Color.green()
+    )
+    await ctx.send(embed=embed)
+
+@bot.command(name='setwelcome')
+@commands.has_permissions(administrator=True)
+async def set_welcome_channel(ctx, channel: discord.TextChannel):
+    guild_id_str = str(ctx.guild.id)
+    
+    if guild_id_str not in channel_config:
+        channel_config[guild_id_str] = {}
+    
+    channel_config[guild_id_str]["welcome_channel"] = str(channel.id)
+    save_channel_config()
+    
+    embed = discord.Embed(
+        title="✅ Welcome Channel Set",
+        description=f"Welcome messages will now be sent to {channel.mention}",
+        color=discord.Color.green()
+    )
+    await ctx.send(embed=embed)
+
+@bot.command(name='channelconfig')
+async def view_channel_config(ctx):
+    guild_id_str = str(ctx.guild.id)
+    
+    embed = discord.Embed(
+        title="📋 Channel Configuration",
+        color=discord.Color.blue()
+    )
+    
+    if guild_id_str in channel_config:
+        if "invite_log_channel" in channel_config[guild_id_str]:
+            invite_log_ch = bot.get_channel(int(channel_config[guild_id_str]["invite_log_channel"]))
+            if invite_log_ch:
+                embed.add_field(name="Invite Log Channel", value=invite_log_ch.mention, inline=False)
+            else:
+                embed.add_field(name="Invite Log Channel", value="❌ Channel not found", inline=False)
+        else:
+            embed.add_field(name="Invite Log Channel", value="❌ Not configured", inline=False)
+        
+        if "welcome_channel" in channel_config[guild_id_str]:
+            welcome_ch = bot.get_channel(int(channel_config[guild_id_str]["welcome_channel"]))
+            if welcome_ch:
+                embed.add_field(name="Welcome Channel", value=welcome_ch.mention, inline=False)
+            else:
+                embed.add_field(name="Welcome Channel", value="❌ Channel not found", inline=False)
+        else:
+            embed.add_field(name="Welcome Channel", value="❌ Not configured", inline=False)
+    else:
+        embed.description = "❌ No channels configured yet!\n\nUse `!setinvitelog #channel` to set invite log channel\nUse `!setwelcome #channel` to set welcome channel"
+    
+    await ctx.send(embed=embed)
 
 token = os.environ.get('DISCORD_BOT_TOKEN')
 
