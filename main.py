@@ -478,6 +478,7 @@ async def remove_reward(ctx, role: discord.Role):
         await ctx.send(embed=embed)
 
 @bot.command(name='listrewards')
+@commands.has_permissions(administrator=True)
 async def list_rewards(ctx):
     guild_rewards = get_guild_rewards(ctx.guild.id)
     
@@ -561,6 +562,7 @@ async def set_welcome_channel(ctx, channel: discord.TextChannel):
     await ctx.send(embed=embed)
 
 @bot.command(name='channelconfig')
+@commands.has_permissions(administrator=True)
 async def view_channel_config(ctx):
     guild_id_str = str(ctx.guild.id)
     
@@ -593,6 +595,7 @@ async def view_channel_config(ctx):
     await ctx.send(embed=embed)
 
 @bot.tree.command(name="ping", description="Check the bot's latency")
+@app_commands.checks.has_permissions(administrator=True)
 async def ping_slash(interaction: discord.Interaction):
     latency = round(bot.latency * 1000)
     embed = discord.Embed(
@@ -603,6 +606,7 @@ async def ping_slash(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed)
 
 @bot.tree.command(name="help", description="Show all available commands")
+@app_commands.checks.has_permissions(administrator=True)
 async def help_slash(interaction: discord.Interaction):
     embed = discord.Embed(
         title="📚 Bot Commands",
@@ -655,6 +659,7 @@ async def help_slash(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed)
 
 @bot.tree.command(name="botinfo", description="Display bot information")
+@app_commands.checks.has_permissions(administrator=True)
 async def botinfo_slash(interaction: discord.Interaction):
     embed = discord.Embed(
         title="🤖 Bot Information",
@@ -672,6 +677,7 @@ async def botinfo_slash(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed)
 
 @bot.tree.command(name="serverinfo", description="Display server information")
+@app_commands.checks.has_permissions(administrator=True)
 async def serverinfo_slash(interaction: discord.Interaction):
     guild = interaction.guild
     
@@ -856,6 +862,7 @@ async def removereward_slash(interaction: discord.Interaction, role: discord.Rol
         await interaction.response.send_message(embed=embed)
 
 @bot.tree.command(name="listrewards", description="List all current invite rewards")
+@app_commands.checks.has_permissions(administrator=True)
 async def listrewards_slash(interaction: discord.Interaction):
     guild_rewards = get_guild_rewards(interaction.guild.id)
     
@@ -939,6 +946,7 @@ async def setwelcome_slash(interaction: discord.Interaction, channel: discord.Te
     await interaction.response.send_message(embed=embed)
 
 @bot.tree.command(name="channelconfig", description="View current channel configuration")
+@app_commands.checks.has_permissions(administrator=True)
 async def channelconfig_slash(interaction: discord.Interaction):
     guild_id_str = str(interaction.guild.id)
     
