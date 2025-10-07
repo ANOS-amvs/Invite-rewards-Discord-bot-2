@@ -159,7 +159,7 @@ channel_config = {
 #### Slash Commands (/)
 The bot supports modern Discord slash commands for all functionality:
 
-**📊 Invite Tracking**
+**📊 Invite Tracking (Everyone)**
 - `/invites [member]` - Check invite count for yourself or another member
 - `/leaderboard` - Display top 10 inviters
 
@@ -176,7 +176,7 @@ The bot supports modern Discord slash commands for all functionality:
 - `/setwelcome <channel>` - Set welcome message channel
 - `/channelconfig` - View current channel configuration
 
-**ℹ️ Bot Information**
+**ℹ️ Bot Information (Admin Only)**
 - `/ping` - Check bot latency
 - `/help` - Show all available commands
 - `/botinfo` - Display bot information
