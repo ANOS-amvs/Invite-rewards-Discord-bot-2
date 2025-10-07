@@ -4,7 +4,12 @@
 
 This is a Discord bot built with Python and discord.py that tracks server invitations and rewards users with roles based on their recruitment performance. The bot monitors invite usage, maintains persistent statistics, and automatically assigns milestone-based roles as users reach invitation thresholds. It's designed to gamify and incentivize community growth by recognizing active recruiters.
 
-**Latest Update (October 2025)**: Added customizable reward system allowing administrators to set custom invite thresholds and roles. All bot messages now use rich embeds for better visual presentation. Bot is configured for always-on deployment.
+**Latest Update (October 7, 2025)**: 
+- Fixed critical bug in member removal tracking (list iteration issue)
+- Added customizable channel logging system with separate invite log and welcome message channels
+- Implemented new channel configuration commands (!setinvitelog, !setwelcome, !channelconfig)
+- Enhanced error handling for channel messaging with permission checks
+- All logs and welcome messages now use rich embeds with timestamps
 
 ## User Preferences
 
@@ -31,6 +36,7 @@ Preferred communication style: Simple, everyday language.
 - **Storage Method**: Local JSON files
   - `invite_data.json`: User invite counts and invited user history
   - `rewards_data.json`: Custom role reward configurations per guild
+  - `channel_config.json`: Customizable channel settings for invite logs and welcome messages
 - **Data Structure**: Nested dictionary tracking guild-wise and user-wise invite counts
 - **Rationale**: Simple file-based storage is sufficient for bot-scale data; no complex queries needed
 - **Trade-offs**: 
@@ -60,11 +66,24 @@ Preferred communication style: Simple, everyday language.
   - `!listrewards`: List all current rewards
   - `!clearrewards`: Reset to default rewards
 
+### Channel Configuration System
+- **Customizable Channels**: Administrators can set separate channels for different message types
+- **Invite Log Channel**: Detailed logs of who invited whom, with timestamps and member IDs
+- **Welcome Channel**: Welcome messages displayed when new members join
+- **Configuration Storage**: Channel IDs stored per guild in `channel_config.json`
+- **Fallback Behavior**: If channels are not configured, no messages are sent (silent mode)
+- **Commands**:
+  - `!setinvitelog #channel`: Set the channel for invite logs
+  - `!setwelcome #channel`: Set the channel for welcome messages
+  - `!channelconfig`: View current channel configuration
+
 ### Error Handling Strategy
 - **File Operations**: Checks for file existence before loading
 - **Initialization**: Creates empty data structures if no saved data exists
 - **Permission Errors**: Gracefully handles missing "Manage Server" permission with warning messages
 - **Discord API Failures**: Wrapped critical API calls in try/except blocks to prevent crashes
+- **Channel Messaging**: Try/catch blocks around all channel.send() operations to handle permission errors
+- **List Iteration Safety**: Fixed bug where list modification during iteration could cause crashes
 
 ### User Interface
 - **Message Format**: All bot responses use Discord embeds for rich, visually appealing messages
@@ -84,13 +103,29 @@ Preferred communication style: Simple, everyday language.
 ```
 user_invites = {
   "guild_id": {
-    "user_id": invite_count
+    "user_id": {
+      "count": invite_count,
+      "invited_users": [
+        {
+          "user_id": str,
+          "username": str,
+          "joined_at": timestamp
+        }
+      ]
+    }
   }
 }
 
 invites = {
   guild_id: {
     "invite_code": invite_object
+  }
+}
+
+channel_config = {
+  "guild_id": {
+    "invite_log_channel": channel_id,
+    "welcome_channel": channel_id
   }
 }
 ```
@@ -116,7 +151,15 @@ invites = {
 - **Bot Token**: Requires Discord bot token (presumably loaded via environment variable)
 - **Privileged Intents**: Must be enabled in Discord Developer Portal
 
-### Missing Components
-- **Bot Token Loading**: No visible token/authentication mechanism in provided code
-- **Bot Run Command**: Missing `bot.run()` statement to start the bot
-- **Event Handlers**: Core event handlers (on_member_join, on_invite_create, etc.) are not present in the provided code snippet
+### Bot Commands Summary
+- `!invites [@member]`: Check invite count for yourself or another member
+- `!leaderboard`: Display top 10 inviters
+- `!setroles`: Create default invite reward roles
+- `!updateall`: Update roles for all members based on current invite counts
+- `!addreward <invites> <@role>`: Add custom reward role (Admin only)
+- `!removereward <@role>`: Remove reward role (Admin only)
+- `!listrewards`: List all current rewards
+- `!clearrewards`: Reset to default rewards (Admin only)
+- `!setinvitelog #channel`: Set invite log channel (Admin only)
+- `!setwelcome #channel`: Set welcome message channel (Admin only)
+- `!channelconfig`: View current channel configuration
