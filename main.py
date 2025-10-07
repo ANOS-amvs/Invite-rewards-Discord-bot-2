@@ -1,5 +1,6 @@
 import discord
 from discord.ext import commands
+from discord import app_commands
 import json
 import os
 from datetime import datetime
@@ -168,6 +169,12 @@ async def on_ready():
     
     for guild in bot.guilds:
         await update_invites(guild)
+    
+    try:
+        synced = await bot.tree.sync()
+        print(f'Synced {len(synced)} slash commands')
+    except Exception as e:
+        print(f'Error syncing commands: {e}')
     
     print('Invite tracking initialized!')
 
@@ -584,6 +591,384 @@ async def view_channel_config(ctx):
         embed.description = "❌ No channels configured yet!\n\nUse `!setinvitelog #channel` to set invite log channel\nUse `!setwelcome #channel` to set welcome channel"
     
     await ctx.send(embed=embed)
+
+@bot.tree.command(name="ping", description="Check the bot's latency")
+async def ping_slash(interaction: discord.Interaction):
+    latency = round(bot.latency * 1000)
+    embed = discord.Embed(
+        title="🏓 Pong!",
+        description=f"Bot latency: **{latency}ms**",
+        color=discord.Color.green()
+    )
+    await interaction.response.send_message(embed=embed)
+
+@bot.tree.command(name="help", description="Show all available commands")
+async def help_slash(interaction: discord.Interaction):
+    embed = discord.Embed(
+        title="📚 Bot Commands",
+        description="Here are all available commands:",
+        color=discord.Color.blue()
+    )
+    
+    embed.add_field(
+        name="📊 Invite Tracking",
+        value=(
+            "`/invites [member]` - Check invite count\n"
+            "`/leaderboard` - Top 10 inviters\n"
+        ),
+        inline=False
+    )
+    
+    embed.add_field(
+        name="🎖️ Role Management (Admin)",
+        value=(
+            "`/setroles` - Create default invite roles\n"
+            "`/updateall` - Update all member roles\n"
+            "`/addreward <invites> <role>` - Add custom reward\n"
+            "`/removereward <role>` - Remove reward\n"
+            "`/listrewards` - List all rewards\n"
+            "`/clearrewards` - Reset to defaults\n"
+        ),
+        inline=False
+    )
+    
+    embed.add_field(
+        name="📢 Channel Config (Admin)",
+        value=(
+            "`/setinvitelog <channel>` - Set invite log channel\n"
+            "`/setwelcome <channel>` - Set welcome channel\n"
+            "`/channelconfig` - View channel settings\n"
+        ),
+        inline=False
+    )
+    
+    embed.add_field(
+        name="ℹ️ Bot Info",
+        value=(
+            "`/ping` - Check bot latency\n"
+            "`/botinfo` - Bot information\n"
+            "`/serverinfo` - Server information\n"
+        ),
+        inline=False
+    )
+    
+    await interaction.response.send_message(embed=embed)
+
+@bot.tree.command(name="botinfo", description="Display bot information")
+async def botinfo_slash(interaction: discord.Interaction):
+    embed = discord.Embed(
+        title="🤖 Bot Information",
+        color=discord.Color.purple()
+    )
+    
+    embed.add_field(name="Bot Name", value=bot.user.name, inline=True)
+    embed.add_field(name="Servers", value=str(len(bot.guilds)), inline=True)
+    embed.add_field(name="Latency", value=f"{round(bot.latency * 1000)}ms", inline=True)
+    embed.add_field(name="Version", value="discord.py " + discord.__version__, inline=True)
+    
+    embed.set_thumbnail(url=bot.user.display_avatar.url)
+    embed.set_footer(text="Invite Tracker Bot")
+    
+    await interaction.response.send_message(embed=embed)
+
+@bot.tree.command(name="serverinfo", description="Display server information")
+async def serverinfo_slash(interaction: discord.Interaction):
+    guild = interaction.guild
+    
+    embed = discord.Embed(
+        title=f"📋 {guild.name}",
+        color=discord.Color.blue()
+    )
+    
+    embed.add_field(name="Owner", value=guild.owner.mention if guild.owner else "Unknown", inline=True)
+    embed.add_field(name="Members", value=str(guild.member_count), inline=True)
+    embed.add_field(name="Created", value=guild.created_at.strftime("%Y-%m-%d"), inline=True)
+    embed.add_field(name="Roles", value=str(len(guild.roles)), inline=True)
+    embed.add_field(name="Channels", value=str(len(guild.channels)), inline=True)
+    embed.add_field(name="Boost Level", value=f"Level {guild.premium_tier}", inline=True)
+    
+    if guild.icon:
+        embed.set_thumbnail(url=guild.icon.url)
+    
+    await interaction.response.send_message(embed=embed)
+
+@bot.tree.command(name="invites", description="Check invite count for a member")
+async def invites_slash(interaction: discord.Interaction, member: discord.Member = None):
+    target_member = member if member is not None else interaction.user
+    
+    invite_count = get_user_invite_count(interaction.guild.id, target_member.id)
+    
+    embed = discord.Embed(
+        title=f"Invite Stats for {target_member.display_name}",
+        color=discord.Color.blue()
+    )
+    embed.add_field(name="Total Invites", value=str(invite_count), inline=False)
+    
+    guild_id_str = str(interaction.guild.id)
+    member_id_str = str(target_member.id)
+    
+    if guild_id_str in user_invites and member_id_str in user_invites[guild_id_str]:
+        invited_users = user_invites[guild_id_str][member_id_str]["invited_users"]
+        if invited_users:
+            users_list = "\n".join([f"• {u['username']}" for u in invited_users[:10]])
+            if len(invited_users) > 10:
+                users_list += f"\n...and {len(invited_users) - 10} more"
+            embed.add_field(name="Invited Users", value=users_list, inline=False)
+    
+    await interaction.response.send_message(embed=embed)
+
+@bot.tree.command(name="leaderboard", description="Show top 10 inviters")
+async def leaderboard_slash(interaction: discord.Interaction):
+    guild_id_str = str(interaction.guild.id)
+    
+    if guild_id_str not in user_invites or not user_invites[guild_id_str]:
+        embed = discord.Embed(
+            title="Leaderboard",
+            description="No invite data available yet!",
+            color=discord.Color.orange()
+        )
+        await interaction.response.send_message(embed=embed)
+        return
+    
+    sorted_users = sorted(
+        user_invites[guild_id_str].items(),
+        key=lambda x: x[1]["count"],
+        reverse=True
+    )[:10]
+    
+    embed = discord.Embed(
+        title="🏆 Top Inviters Leaderboard",
+        color=discord.Color.gold()
+    )
+    
+    leaderboard_text = ""
+    medals = ["🥇", "🥈", "🥉"]
+    for i, (user_id, data) in enumerate(sorted_users, 1):
+        member = interaction.guild.get_member(int(user_id))
+        name = member.display_name if member else f"User {user_id}"
+        medal = medals[i-1] if i <= 3 else f"**{i}.**"
+        leaderboard_text += f"{medal} {name} - **{data['count']}** invites\n"
+    
+    embed.description = leaderboard_text or "No data available"
+    await interaction.response.send_message(embed=embed)
+
+@bot.tree.command(name="setroles", description="Create default invite reward roles")
+@app_commands.checks.has_permissions(administrator=True)
+async def setroles_slash(interaction: discord.Interaction):
+    guild = interaction.guild
+    created_roles = []
+    
+    for threshold in DEFAULT_ROLE_THRESHOLDS:
+        role = discord.utils.get(guild.roles, name=threshold["role_name"])
+        if not role:
+            role = await guild.create_role(name=threshold["role_name"], mentionable=True)
+            created_roles.append(threshold["role_name"])
+    
+    embed = discord.Embed(
+        title="Role Setup",
+        color=discord.Color.blue()
+    )
+    
+    if created_roles:
+        embed.description = f"Created roles: {', '.join(created_roles)}"
+    else:
+        embed.description = "All default roles already exist!"
+    
+    await interaction.response.send_message(embed=embed)
+
+@bot.tree.command(name="updateall", description="Update roles for all members based on invite counts")
+@app_commands.checks.has_permissions(administrator=True)
+async def updateall_slash(interaction: discord.Interaction):
+    await interaction.response.defer()
+    
+    guild = interaction.guild
+    guild_id_str = str(guild.id)
+    
+    if guild_id_str not in user_invites:
+        embed = discord.Embed(
+            title="Update Roles",
+            description="No invite data available!",
+            color=discord.Color.red()
+        )
+        await interaction.followup.send(embed=embed)
+        return
+    
+    updated = 0
+    for user_id, data in user_invites[guild_id_str].items():
+        member = guild.get_member(int(user_id))
+        if member:
+            await assign_roles(member, data["count"])
+            updated += 1
+    
+    embed = discord.Embed(
+        title="Update Complete",
+        description=f"Updated roles for {updated} members!",
+        color=discord.Color.green()
+    )
+    await interaction.followup.send(embed=embed)
+
+@bot.tree.command(name="addreward", description="Add a custom invite reward role")
+@app_commands.checks.has_permissions(administrator=True)
+async def addreward_slash(interaction: discord.Interaction, invites: int, role: discord.Role):
+    guild_id_str = str(interaction.guild.id)
+    role_id_str = str(role.id)
+    
+    if guild_id_str not in role_rewards:
+        role_rewards[guild_id_str] = {}
+    
+    role_rewards[guild_id_str][role_id_str] = {
+        "count": invites,
+        "role_name": role.name
+    }
+    save_rewards()
+    
+    embed = discord.Embed(
+        title="Reward Added",
+        description=f"Successfully added reward!",
+        color=discord.Color.green()
+    )
+    embed.add_field(name="Role", value=role.mention, inline=True)
+    embed.add_field(name="Required Invites", value=str(invites), inline=True)
+    await interaction.response.send_message(embed=embed)
+
+@bot.tree.command(name="removereward", description="Remove a role from rewards")
+@app_commands.checks.has_permissions(administrator=True)
+async def removereward_slash(interaction: discord.Interaction, role: discord.Role):
+    guild_id_str = str(interaction.guild.id)
+    role_id_str = str(role.id)
+    
+    if guild_id_str in role_rewards and role_id_str in role_rewards[guild_id_str]:
+        del role_rewards[guild_id_str][role_id_str]
+        save_rewards()
+        
+        embed = discord.Embed(
+            title="Reward Removed",
+            description=f"Successfully removed {role.mention} from rewards!",
+            color=discord.Color.green()
+        )
+        await interaction.response.send_message(embed=embed)
+    else:
+        embed = discord.Embed(
+            title="Error",
+            description=f"{role.mention} is not in the rewards list!",
+            color=discord.Color.red()
+        )
+        await interaction.response.send_message(embed=embed)
+
+@bot.tree.command(name="listrewards", description="List all current invite rewards")
+async def listrewards_slash(interaction: discord.Interaction):
+    guild_rewards = get_guild_rewards(interaction.guild.id)
+    
+    embed = discord.Embed(
+        title="Invite Rewards",
+        color=discord.Color.purple()
+    )
+    
+    if not guild_rewards:
+        embed.description = "No rewards configured!"
+    else:
+        rewards_text = ""
+        for reward in guild_rewards:
+            if "role_id" in reward:
+                role = interaction.guild.get_role(int(reward["role_id"]))
+                role_mention = role.mention if role else reward["role_name"]
+            else:
+                role_mention = reward["role_name"]
+            rewards_text += f"**{reward['count']}** invites → {role_mention}\n"
+        embed.description = rewards_text
+    
+    await interaction.response.send_message(embed=embed)
+
+@bot.tree.command(name="clearrewards", description="Reset to default rewards")
+@app_commands.checks.has_permissions(administrator=True)
+async def clearrewards_slash(interaction: discord.Interaction):
+    guild_id_str = str(interaction.guild.id)
+    
+    if guild_id_str in role_rewards:
+        role_rewards[guild_id_str] = {}
+        save_rewards()
+        
+        embed = discord.Embed(
+            title="Rewards Cleared",
+            description="All custom rewards have been removed! The bot will use default rewards.",
+            color=discord.Color.orange()
+        )
+        await interaction.response.send_message(embed=embed)
+    else:
+        embed = discord.Embed(
+            title="No Custom Rewards",
+            description="No custom rewards to clear! The bot is using default rewards.",
+            color=discord.Color.blue()
+        )
+        await interaction.response.send_message(embed=embed)
+
+@bot.tree.command(name="setinvitelog", description="Set the channel for invite logs")
+@app_commands.checks.has_permissions(administrator=True)
+async def setinvitelog_slash(interaction: discord.Interaction, channel: discord.TextChannel):
+    guild_id_str = str(interaction.guild.id)
+    
+    if guild_id_str not in channel_config:
+        channel_config[guild_id_str] = {}
+    
+    channel_config[guild_id_str]["invite_log_channel"] = str(channel.id)
+    save_channel_config()
+    
+    embed = discord.Embed(
+        title="✅ Invite Log Channel Set",
+        description=f"Invite logs will now be sent to {channel.mention}",
+        color=discord.Color.green()
+    )
+    await interaction.response.send_message(embed=embed)
+
+@bot.tree.command(name="setwelcome", description="Set the channel for welcome messages")
+@app_commands.checks.has_permissions(administrator=True)
+async def setwelcome_slash(interaction: discord.Interaction, channel: discord.TextChannel):
+    guild_id_str = str(interaction.guild.id)
+    
+    if guild_id_str not in channel_config:
+        channel_config[guild_id_str] = {}
+    
+    channel_config[guild_id_str]["welcome_channel"] = str(channel.id)
+    save_channel_config()
+    
+    embed = discord.Embed(
+        title="✅ Welcome Channel Set",
+        description=f"Welcome messages will now be sent to {channel.mention}",
+        color=discord.Color.green()
+    )
+    await interaction.response.send_message(embed=embed)
+
+@bot.tree.command(name="channelconfig", description="View current channel configuration")
+async def channelconfig_slash(interaction: discord.Interaction):
+    guild_id_str = str(interaction.guild.id)
+    
+    embed = discord.Embed(
+        title="📋 Channel Configuration",
+        color=discord.Color.blue()
+    )
+    
+    if guild_id_str in channel_config:
+        if "invite_log_channel" in channel_config[guild_id_str]:
+            invite_log_ch = bot.get_channel(int(channel_config[guild_id_str]["invite_log_channel"]))
+            if invite_log_ch:
+                embed.add_field(name="Invite Log Channel", value=invite_log_ch.mention, inline=False)
+            else:
+                embed.add_field(name="Invite Log Channel", value="❌ Channel not found", inline=False)
+        else:
+            embed.add_field(name="Invite Log Channel", value="❌ Not configured", inline=False)
+        
+        if "welcome_channel" in channel_config[guild_id_str]:
+            welcome_ch = bot.get_channel(int(channel_config[guild_id_str]["welcome_channel"]))
+            if welcome_ch:
+                embed.add_field(name="Welcome Channel", value=welcome_ch.mention, inline=False)
+            else:
+                embed.add_field(name="Welcome Channel", value="❌ Channel not found", inline=False)
+        else:
+            embed.add_field(name="Welcome Channel", value="❌ Not configured", inline=False)
+    else:
+        embed.description = "❌ No channels configured yet!\n\nUse `/setinvitelog <channel>` to set invite log channel\nUse `/setwelcome <channel>` to set welcome channel"
+    
+    await interaction.response.send_message(embed=embed)
 
 token = os.environ.get('DISCORD_BOT_TOKEN')
 
