@@ -252,14 +252,30 @@ async def on_member_join(member):
                             print(f"Error sending invite log: {e}")
                     
                     if welcome_channel:
-                        welcome_embed = discord.Embed(
-                            title="Welcome!",
-                            description=f"{member.mention} just joined the server!",
-                            color=discord.Color.green()
-                        )
-                        welcome_embed.add_field(name="Invited by", value=inviter.mention, inline=True)
-                        welcome_embed.add_field(name="Total Invites", value=str(invite_count), inline=True)
-                        welcome_embed.set_thumbnail(url=member.display_avatar.url)
+                        custom_message = None
+                        if guild_id_str in channel_config and "custom_welcome_message" in channel_config[guild_id_str]:
+                            custom_message = channel_config[guild_id_str]["custom_welcome_message"]
+                            custom_message = custom_message.replace("{user}", member.mention)
+                            custom_message = custom_message.replace("{server}", guild.name)
+                            custom_message = custom_message.replace("{inviter}", inviter.mention)
+                            custom_message = custom_message.replace("{invite_count}", str(invite_count))
+                        
+                        if custom_message:
+                            welcome_embed = discord.Embed(
+                                description=custom_message,
+                                color=discord.Color.green()
+                            )
+                            welcome_embed.set_thumbnail(url=member.display_avatar.url)
+                        else:
+                            welcome_embed = discord.Embed(
+                                title="Welcome!",
+                                description=f"{member.mention} just joined the server!",
+                                color=discord.Color.green()
+                            )
+                            welcome_embed.add_field(name="Invited by", value=inviter.mention, inline=True)
+                            welcome_embed.add_field(name="Total Invites", value=str(invite_count), inline=True)
+                            welcome_embed.set_thumbnail(url=member.display_avatar.url)
+                        
                         try:
                             await welcome_channel.send(embed=welcome_embed)
                         except discord.Forbidden:
@@ -593,6 +609,146 @@ async def view_channel_config(ctx):
         embed.description = "❌ No channels configured yet!\n\nUse `!setinvitelog #channel` to set invite log channel\nUse `!setwelcome #channel` to set welcome channel"
     
     await ctx.send(embed=embed)
+
+@bot.command(name='setwelcomemessage')
+@commands.has_permissions(administrator=True)
+async def set_welcome_message(ctx, *, message: str):
+    guild_id_str = str(ctx.guild.id)
+    
+    if guild_id_str not in channel_config:
+        channel_config[guild_id_str] = {}
+    
+    channel_config[guild_id_str]["custom_welcome_message"] = message
+    save_channel_config()
+    
+    embed = discord.Embed(
+        title="✅ Custom Welcome Message Set",
+        description="Your custom welcome message has been saved!",
+        color=discord.Color.green()
+    )
+    embed.add_field(
+        name="Message Preview",
+        value=message,
+        inline=False
+    )
+    embed.add_field(
+        name="Available Placeholders",
+        value=(
+            "`{user}` - Mentions the new member\n"
+            "`{server}` - Server name\n"
+            "`{inviter}` - Mentions who invited them\n"
+            "`{invite_count}` - Inviter's total invites"
+        ),
+        inline=False
+    )
+    await ctx.send(embed=embed)
+
+@bot.command(name='resetwelcomemessage')
+@commands.has_permissions(administrator=True)
+async def reset_welcome_message(ctx):
+    guild_id_str = str(ctx.guild.id)
+    
+    if guild_id_str in channel_config and "custom_welcome_message" in channel_config[guild_id_str]:
+        del channel_config[guild_id_str]["custom_welcome_message"]
+        save_channel_config()
+        
+        embed = discord.Embed(
+            title="✅ Welcome Message Reset",
+            description="Welcome message has been reset to default!",
+            color=discord.Color.green()
+        )
+        await ctx.send(embed=embed)
+    else:
+        embed = discord.Embed(
+            title="ℹ️ No Custom Message",
+            description="No custom welcome message is set!",
+            color=discord.Color.blue()
+        )
+        await ctx.send(embed=embed)
+
+@bot.command(name='announce')
+@commands.has_permissions(administrator=True)
+async def announce(ctx, channel: discord.TextChannel, *, message: str):
+    await channel.send(message)
+    
+    try:
+        confirmation = discord.Embed(
+            title="✅ Message Sent",
+            description=f"Message sent to {channel.mention}",
+            color=discord.Color.green()
+        )
+        await ctx.send(embed=confirmation, delete_after=5)
+        await ctx.message.delete()
+    except:
+        pass
+
+@bot.command(name='embedannounce')
+@commands.has_permissions(administrator=True)
+async def embed_announce(ctx, channel: discord.TextChannel, title: str = None, description: str = None, color: str = "blue", 
+                         footer: str = None, image: str = None, thumbnail: str = None, timestamp: str = "yes"):
+    
+    color_map = {
+        "red": discord.Color.red(),
+        "blue": discord.Color.blue(),
+        "green": discord.Color.green(),
+        "gold": discord.Color.gold(),
+        "orange": discord.Color.orange(),
+        "purple": discord.Color.purple(),
+        "dark_blue": discord.Color.dark_blue(),
+        "dark_green": discord.Color.dark_green(),
+        "dark_red": discord.Color.dark_red(),
+        "teal": discord.Color.teal(),
+    }
+    
+    embed_color = color_map.get(color.lower(), discord.Color.blue())
+    
+    embed = discord.Embed(color=embed_color)
+    
+    if title:
+        embed.title = title
+    
+    if description:
+        embed.description = description
+    
+    if footer:
+        embed.set_footer(text=footer, icon_url=ctx.author.display_avatar.url)
+    
+    if image:
+        embed.set_image(url=image)
+    
+    if thumbnail:
+        embed.set_thumbnail(url=thumbnail)
+    
+    if timestamp.lower() in ["yes", "true", "1"]:
+        embed.timestamp = datetime.now()
+    
+    try:
+        await channel.send(embed=embed)
+        
+        confirmation = discord.Embed(
+            title="✅ Embed Sent",
+            description=f"Embed announcement sent to {channel.mention}",
+            color=discord.Color.green()
+        )
+        await ctx.send(embed=confirmation, delete_after=5)
+        try:
+            await ctx.message.delete()
+        except:
+            pass
+    except discord.Forbidden:
+        error_embed = discord.Embed(
+            title="❌ Error",
+            description=f"I don't have permission to send messages in {channel.mention}",
+            color=discord.Color.red()
+        )
+        await ctx.send(embed=error_embed)
+    except Exception as e:
+        error_embed = discord.Embed(
+            title="❌ Error",
+            description=f"Failed to send embed: {e}",
+            color=discord.Color.red()
+        )
+        await ctx.send(embed=error_embed)
 
 @bot.tree.command(name="ping", description="Check the bot's latency")
 @app_commands.checks.has_permissions(administrator=True)
