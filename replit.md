@@ -10,6 +10,9 @@ This is a Discord bot built with Python and discord.py that tracks server invita
 - Implemented new channel configuration commands (!setinvitelog, !setwelcome, !channelconfig)
 - Enhanced error handling for channel messaging with permission checks
 - All logs and welcome messages now use rich embeds with timestamps
+- **Added full slash command support** - All bot commands are now available as slash commands (/)
+- **Added basic bot commands** - ping, help, botinfo, serverinfo for better user experience
+- Bot now supports both prefix commands (!) and slash commands (/) for maximum compatibility
 
 ## User Preferences
 
@@ -152,14 +155,35 @@ channel_config = {
 - **Privileged Intents**: Must be enabled in Discord Developer Portal
 
 ### Bot Commands Summary
-- `!invites [@member]`: Check invite count for yourself or another member
-- `!leaderboard`: Display top 10 inviters
-- `!setroles`: Create default invite reward roles
-- `!updateall`: Update roles for all members based on current invite counts
-- `!addreward <invites> <@role>`: Add custom reward role (Admin only)
-- `!removereward <@role>`: Remove reward role (Admin only)
-- `!listrewards`: List all current rewards
-- `!clearrewards`: Reset to default rewards (Admin only)
-- `!setinvitelog #channel`: Set invite log channel (Admin only)
-- `!setwelcome #channel`: Set welcome message channel (Admin only)
-- `!channelconfig`: View current channel configuration
+
+#### Slash Commands (/)
+The bot supports modern Discord slash commands for all functionality:
+
+**📊 Invite Tracking**
+- `/invites [member]` - Check invite count for yourself or another member
+- `/leaderboard` - Display top 10 inviters
+
+**🎖️ Role Management (Admin Only)**
+- `/setroles` - Create default invite reward roles
+- `/updateall` - Update roles for all members based on current invite counts
+- `/addreward <invites> <role>` - Add custom reward role
+- `/removereward <role>` - Remove reward role
+- `/listrewards` - List all current rewards
+- `/clearrewards` - Reset to default rewards
+
+**📢 Channel Configuration (Admin Only)**
+- `/setinvitelog <channel>` - Set invite log channel
+- `/setwelcome <channel>` - Set welcome message channel
+- `/channelconfig` - View current channel configuration
+
+**ℹ️ Bot Information**
+- `/ping` - Check bot latency
+- `/help` - Show all available commands
+- `/botinfo` - Display bot information
+- `/serverinfo` - Display server information
+
+#### Prefix Commands (!)
+All commands are also available with the `!` prefix for backwards compatibility:
+- `!invites [@member]`, `!leaderboard`, `!setroles`, `!updateall`
+- `!addreward`, `!removereward`, `!listrewards`, `!clearrewards`
+- `!setinvitelog`, `!setwelcome`, `!channelconfig`
